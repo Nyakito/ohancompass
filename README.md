@@ -3,6 +3,10 @@
 **A compass with a red needle and nothing in the way.** A smooth dot-matrix dial, true north, your coordinates, the way to any place you save and the Qibla, a spirit level and a clinometer, all working offline. No internet.
 
 <p align="center">
+  <a href="https://github.com/Nyakito/ohancompass/releases/latest/download/OhanCompass.apk"><b>Download OhanCompass (APK)</b></a> · <a href="https://github.com/Nyakito/ohancompass/releases/latest">What's new</a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/compass.png" width="23%" alt="True north, the sun and moon on the dial, and your place" />
   <img src="docs/screenshots/locked.png" width="23%" alt="A locked bearing, and the moon" />
   <img src="docs/screenshots/level.png" width="23%" alt="The spirit level" />
@@ -67,7 +71,7 @@ Each phase ships as its own release, and each item is ticked off as it lands.
 
 You need an Android phone with a compass sensor, running **Android 10 or newer**.
 
-1. Download `OhanCompass-<version>.apk` from the [latest release](https://github.com/Nyakito/ohancompass/releases/latest) on your phone.
+1. On your phone, tap **[Download OhanCompass.apk](https://github.com/Nyakito/ohancompass/releases/latest/download/OhanCompass.apk)**. It's always the newest version.
 2. Open it, allow installs from your browser or file manager when Android asks, and tap **Install**.
 
 ## Privacy
