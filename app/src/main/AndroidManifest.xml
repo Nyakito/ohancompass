@@ -19,16 +19,58 @@
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true">
         <activity
-            android:name=".MainActivity"
+            android:name=".HomeActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode">
+        </activity>
+        <!-- The app's name, picked in Settings (AppName.kt): one alias is on at a time.
+             The first keeps the old component name, so icons placed before renaming stay. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".HomeActivity"
+            android:label="OhanCompass"
+            android:enabled="true"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".AsCompass"
+            android:targetActivity=".HomeActivity"
+            android:label="Compass"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AsLevel"
+            android:targetActivity=".HomeActivity"
+            android:label="Level"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AsNorth"
+            android:targetActivity=".HomeActivity"
+            android:label="North "
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <service
             android:name=".CompassTile"
             android:exported="true"

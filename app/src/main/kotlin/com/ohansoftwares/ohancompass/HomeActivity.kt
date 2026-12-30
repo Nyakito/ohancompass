@@ -28,7 +28,7 @@ enum class Page(val label: String) { COMPASS("Compass"), LEVEL("Level"), SLOPE("
 
 private const val WEATHER = "com.ohansoftwares.ohanweather"
 
-class MainActivity : ComponentActivity() {
+class HomeActivity : ComponentActivity() {
     lateinit var compass: Compass
     lateinit var where: Where
     lateinit var gravity: Gravity
@@ -174,5 +174,10 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         compass.stop(); where.stop(); gravity.stop()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) AppName.apply(this)
     }
 }

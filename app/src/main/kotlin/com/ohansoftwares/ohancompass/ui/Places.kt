@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ohansoftwares.ohancompass.MainActivity
+import com.ohansoftwares.ohancompass.HomeActivity
 import com.ohansoftwares.ohancompass.core.Angles
 import com.ohansoftwares.ohancompass.core.Clino
 import com.ohansoftwares.ohancompass.core.Coords
@@ -44,7 +44,7 @@ import kotlin.math.abs
 
 /** Places to point to: the Qibla, places you saved, and a way to save more. */
 @Composable
-fun BoxScope.GoToPanel(app: MainActivity, open: Boolean, onClose: () -> Unit, onNote: (String) -> Unit) {
+fun BoxScope.GoToPanel(app: HomeActivity, open: Boolean, onClose: () -> Unit, onNote: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var coords by remember { mutableStateOf("") }
@@ -100,7 +100,7 @@ fun BoxScope.GoToPanel(app: MainActivity, open: Boolean, onClose: () -> Unit, on
 
 /** Your position, to copy, share, or see the weather for. */
 @Composable
-fun BoxScope.LocationPanel(app: MainActivity, open: Boolean, onClose: () -> Unit, onNote: (String) -> Unit) {
+fun BoxScope.LocationPanel(app: HomeActivity, open: Boolean, onClose: () -> Unit, onNote: (String) -> Unit) {
     Panel(open, onClose = onClose, title = "Location") {
         val f = app.where.fix
         if (f == null) { Say("Finding you…", color = Grey); return@Panel }
@@ -127,7 +127,7 @@ private fun one(v: Double) = String.format(Locale.ROOT, "%.1f", if (abs(v) < 0.0
  * of a tree or a building from a known distance to find its height.
  */
 @Composable
-fun SlopePage(app: MainActivity, modifier: Modifier) {
+fun SlopePage(app: HomeActivity, modifier: Modifier) {
     val live = app.gravity.pitch
     var held by remember { mutableStateOf<Double?>(null) }
     var distance by remember { mutableStateOf(10) }

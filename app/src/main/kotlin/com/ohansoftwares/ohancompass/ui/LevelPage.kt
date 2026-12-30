@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ohansoftwares.ohancompass.MainActivity
+import com.ohansoftwares.ohancompass.HomeActivity
 import com.ohansoftwares.ohancompass.core.Tilt
 import java.util.Locale
 import kotlin.math.PI
@@ -39,7 +39,7 @@ private fun deg(v: Double) = String.format(Locale.ROOT, "%.1f", if (abs(v) < 0.0
  * Within half a degree the target lights up and the phone gives one firm tick.
  */
 @Composable
-fun LevelPage(app: MainActivity, modifier: Modifier) {
+fun LevelPage(app: HomeActivity, modifier: Modifier) {
     val g = app.gravity
     val t = g.tilt
     Column(modifier) {

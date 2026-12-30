@@ -50,6 +50,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
@@ -57,7 +59,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.clip
-import com.ohansoftwares.ohancompass.MainActivity
+import com.ohansoftwares.ohancompass.HomeActivity
 import com.ohansoftwares.ohancompass.Page
 import com.ohansoftwares.ohancompass.core.Coords
 import com.ohansoftwares.ohancompass.core.MoonPoint
@@ -78,13 +80,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun CompassScreen(app: MainActivity) {
+fun CompassScreen(app: HomeActivity) {
     val c = app.compass
     var calibrate by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var goTo by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
     LaunchedEffect(note) { if (note != null) { delay(1400); note = null } }
     // The sun and moon move slowly: work them out twice a minute, for where you are.
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
@@ -105,6 +108,8 @@ fun CompassScreen(app: MainActivity) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Choice(Page.entries, app.page, { it.label }, Modifier.weight(1f)) { app.show(it) }
+                Spacer(Modifier.width(10.dp))
+                RoundButton(Icons.SETTINGS, "Settings", size = 44.dp) { settings = true }
             }
             if (app.page == Page.COMPASS) {
                 Column(Modifier.weight(1f).padding(horizontal = 20.dp)) {
@@ -130,6 +135,9 @@ fun CompassScreen(app: MainActivity) {
             } else {
                 SlopePage(app, Modifier.weight(1f).padding(horizontal = 20.dp))
             }
+        }
+        AnimatedVisibility(settings, enter = slideInHorizontally { it / 3 } + fadeIn(), exit = slideOutHorizontally { it / 3 } + fadeOut()) {
+            SettingsScreen(app, onNote = { note = it }, onCalibrate = { settings = false; calibrate = true }) { settings = false }
         }
         AnimatedVisibility(
             note != null, Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(top = 12.dp),
@@ -157,7 +165,7 @@ fun CompassScreen(app: MainActivity) {
 
 /** The big number, and where it points in words. */
 @Composable
-private fun Readout(app: MainActivity) {
+private fun Readout(app: HomeActivity) {
     val deg by remember { derivedStateOf { Angles.whole(app.heading) } }
     val lock = app.activeLock
     val target = app.target
@@ -193,7 +201,7 @@ private fun Readout(app: MainActivity) {
  * draw time, so it redraws with every sensor reading without recomposing the screen.
  */
 @Composable
-private fun Dial(app: MainActivity, sky: SkyNow?, modifier: Modifier) {
+private fun Dial(app: HomeActivity, sky: SkyNow?, modifier: Modifier) {
     val measure = rememberTextMeasurer()
     val letter = TextStyle(fontFamily = Dots, fontWeight = FontWeight(900), fontSize = 26.sp, color = White, textAlign = TextAlign.Center)
     val number = TextStyle(fontFamily = Grotesk, fontSize = 12.sp, color = Grey)
@@ -303,7 +311,7 @@ private inline fun DrawScope.upright(c: Offset, r: Float, deg: Float, heading: F
 
 /** "True north · 4.2° E" or "Magnetic north"; tap to switch, or to allow location. */
 @Composable
-private fun North(app: MainActivity) {
+private fun North(app: HomeActivity) {
     val d = app.where.declination
     val text = when {
         d == null -> "Magnetic north"
@@ -318,7 +326,7 @@ private fun North(app: MainActivity) {
 
 /** A strip of small cards you can swipe: place, sun, moon, field and accuracy. */
 @Composable
-private fun Cards(app: MainActivity, sky: SkyNow?, onCalibrate: () -> Unit, onNote: (String) -> Unit, onLocation: () -> Unit) {
+private fun Cards(app: HomeActivity, sky: SkyNow?, onCalibrate: () -> Unit, onNote: (String) -> Unit, onLocation: () -> Unit) {
     val c = app.compass
     val w = app.where
     val time = remember { DateFormat.getTimeInstance(DateFormat.SHORT).apply { w.zone?.let { timeZone = it } } }

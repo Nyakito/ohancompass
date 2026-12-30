@@ -32,6 +32,7 @@
 - **Level**: lay the phone down for a bubble level, or stand it on an edge for a line level. On an uneven bench, **Set as level** first.
 - **Slope**: lay the phone's long edge on a slope to read its angle, its grade in percent and "1 in n" for ramps. To measure a tree or a building, step back a known distance, set it with − and +, point the top edge at the top and tap **Hold**.
 - **Quick Settings**: add the Compass tile to open it from anywhere. It shows where you're going.
+- The sliders button opens **Settings**: pick the app's name (OhanCompass, Compass, Level or North), true or magnetic north, the coordinate style, and calibration.
 
 ## Roadmap
 
