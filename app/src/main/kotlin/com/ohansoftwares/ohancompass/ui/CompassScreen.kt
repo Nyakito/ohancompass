@@ -45,7 +45,29 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
 import com.ohansoftwares.ohancompass.MainActivity
+import com.ohansoftwares.ohancompass.Page
+import com.ohansoftwares.ohancompass.core.Coords
+import com.ohansoftwares.ohancompass.core.MoonPoint
+import com.ohansoftwares.ohancompass.core.Sky
+import com.ohansoftwares.ohancompass.core.SkyPoint
+import com.ohansoftwares.ohancompass.core.SunTimes
+import kotlinx.coroutines.delay
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.abs
 import com.ohansoftwares.ohancompass.core.Angles
 import com.ohansoftwares.ohancompass.core.Field
 import com.ohansoftwares.ohancompass.core.Lock
@@ -60,6 +82,14 @@ fun CompassScreen(app: MainActivity) {
     val c = app.compass
     var calibrate by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(note) { if (note != null) { delay(1400); note = null } }
+    // The sun and moon move slowly: work them out twice a minute, for where you are.
+    val now by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
+    val fix = app.where.fix
+    val sky = remember(now, fix?.lat?.let { Math.round(it * 100) }, fix?.lon?.let { Math.round(it * 100) }) {
+        fix?.let { SkyNow(Sky.sun(now, it.lat, it.lon), Sky.moon(now, it.lat, it.lon), Sky.sunTimes(now, it.lat, it.lon)) }
+    }
     // Ask once per visit, when the sensor first says it is unsure.
     LaunchedEffect(c.trust, c.ready) {
         if (c.ready && !asked && (c.trust == Trust.LOW || c.trust == Trust.UNRELIABLE)) { calibrate = true; asked = true }
@@ -70,20 +100,33 @@ fun CompassScreen(app: MainActivity) {
             Empty("NO COMPASS", "This phone has no compass sensor.", Modifier.align(Alignment.Center))
             return@Box
         }
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Caption("Magnetic north", Modifier.weight(1f))
-                if (c.tilt > 55f) Caption("Upright", color = Faint)
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Choice(Page.entries, app.page, { if (it == Page.COMPASS) "Compass" else "Level" }, Modifier.width(210.dp)) { app.show(it) }
+                Spacer(Modifier.weight(1f))
+                if (app.page == Page.COMPASS) North(app)
             }
-            Readout(app)
-            Spacer(Modifier.weight(0.4f))
-            Dial(app, Modifier.fillMaxWidth().aspectRatio(1f))
-            Spacer(Modifier.weight(0.6f))
-            Cards(app, onCalibrate = { calibrate = true })
-            Spacer(Modifier.height(14.dp))
-            val lock = app.lock
-            Pill(if (lock == null) "Lock this bearing" else "Unlock ${Angles.three(lock.bearing)}°", Modifier.fillMaxWidth(), dark = lock != null) { app.toggleLock() }
-            Spacer(Modifier.height(16.dp))
+            if (app.page == Page.COMPASS) {
+                Column(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+                    Readout(app)
+                    Spacer(Modifier.weight(0.4f))
+                    Dial(app, sky, Modifier.fillMaxWidth().aspectRatio(1f))
+                    Spacer(Modifier.weight(0.6f))
+                }
+                Cards(app, sky, onCalibrate = { calibrate = true }, onNote = { note = it })
+                Spacer(Modifier.height(14.dp))
+                val lock = app.lock
+                Pill(if (lock == null) "Lock this bearing" else "Unlock ${Angles.three(lock.bearing)}°", Modifier.fillMaxWidth().padding(horizontal = 20.dp), dark = lock != null) { app.toggleLock() }
+                Spacer(Modifier.height(16.dp))
+            } else {
+                LevelPage(app, Modifier.weight(1f).padding(horizontal = 20.dp))
+            }
+        }
+        AnimatedVisibility(
+            note != null, Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(top = 12.dp),
+            enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it },
+        ) {
+            Box(Modifier.clip(CircleShape).background(Raised).padding(horizontal = 18.dp, vertical = 10.dp)) { Say(note ?: "", size = 14.sp, weight = 500) }
         }
         Panel(calibrate, onClose = { calibrate = false }, title = "Calibrate") {
             FigureEight(Modifier.fillMaxWidth().height(150.dp))
@@ -104,8 +147,7 @@ fun CompassScreen(app: MainActivity) {
 /** The big number, and where it points in words. */
 @Composable
 private fun Readout(app: MainActivity) {
-    val c = app.compass
-    val deg by remember { derivedStateOf { Angles.whole(c.heading) } }
+    val deg by remember { derivedStateOf { Angles.whole(app.heading) } }
     val lock = app.lock
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "Heading $deg degrees, ${Angles.pointWord(deg.toFloat())}" }) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -129,13 +171,14 @@ private fun Readout(app: MainActivity) {
  * draw time, so it redraws with every sensor reading without recomposing the screen.
  */
 @Composable
-private fun Dial(app: MainActivity, modifier: Modifier) {
-    val c = app.compass
+private fun Dial(app: MainActivity, sky: SkyNow?, modifier: Modifier) {
     val measure = rememberTextMeasurer()
     val letter = TextStyle(fontFamily = Dots, fontWeight = FontWeight(900), fontSize = 26.sp, color = White, textAlign = TextAlign.Center)
     val number = TextStyle(fontFamily = Grotesk, fontSize = 12.sp, color = Grey)
     Canvas(modifier) {
-        val h = c.heading
+        val h = app.heading
+        // The sky is worked out from true north; on a magnetic dial it shifts by the declination.
+        val shift = if (app.usingTrue) 0f else app.where.declination ?: 0f
         val lock = app.lock
         val center = Offset(size.width / 2, size.height / 2)
         val R = size.minDimension / 2 - 6.dp.toPx()
@@ -180,6 +223,25 @@ private fun Dial(app: MainActivity, modifier: Modifier) {
             }
             // Inner ring of 72 faint dots.
             for (i in 0 until 72) drawCircle(Line, 1.1.dp.toPx(), polar(center, R * 0.56f, i * 5f))
+            if (sky != null) {
+                // The moon: a grey disc with the unlit part cut away; faint when below the horizon.
+                val mp = polar(center, R * 0.64f, sky.moon.at.azimuth.toFloat() + shift)
+                val mr = 6.5.dp.toPx()
+                if (sky.moon.at.up) {
+                    drawCircle(Grey, mr, mp)
+                    val cut = (sky.moon.lit * 2 * mr).toFloat()
+                    val side = if (sky.moon.phase < 0.5) -1 else 1 // waxing: lit on the right
+                    if (sky.moon.lit < 0.97) drawCircle(Black, mr * 1.02f, Offset(mp.x + side * cut, mp.y))
+                } else drawCircle(Faint, mr, mp, style = Stroke(1.2.dp.toPx()))
+                // The sun: a white disc with a ring of dots for rays.
+                val sp = polar(center, R * 0.64f, sky.sun.azimuth.toFloat() + shift)
+                if (sky.sun.up) {
+                    drawCircle(White, 6.dp.toPx(), sp)
+                    for (k in 0 until 8) drawCircle(White, 1.3.dp.toPx(), polar(sp, 11.dp.toPx(), k * 45f))
+                } else {
+                    drawCircle(Faint, 6.dp.toPx(), sp, style = Stroke(1.2.dp.toPx()))
+                }
+            }
         }
 
         // The needle: fixed, red, pointing up out of the dial.
@@ -209,29 +271,110 @@ private inline fun DrawScope.upright(c: Offset, r: Float, deg: Float, heading: F
     rotate(heading, p) { block(p) }
 }
 
+/** "True north · 4.2° E" or "Magnetic north"; tap to switch, or to allow location. */
 @Composable
-private fun Cards(app: MainActivity, onCalibrate: () -> Unit) {
+private fun North(app: MainActivity) {
+    val d = app.where.declination
+    val text = when {
+        d == null -> "Magnetic north"
+        app.usingTrue -> "True north"
+        else -> "Magnetic north"
+    }
+    Column(Modifier.press(if (d == null) "Use true north" else "Switch north", sink = 0.95f) { app.toggleNorth() }.padding(vertical = 6.dp), horizontalAlignment = Alignment.End) {
+        Caption(text, color = White)
+        Say(if (d == null) "Tap for true north" else "Declination " + "%.1f° %s".format(abs(d), if (d >= 0) "E" else "W"), size = 12.sp, color = Faint)
+    }
+}
+
+/** A strip of small cards you can swipe: place, sun, moon, field and accuracy. */
+@Composable
+private fun Cards(app: MainActivity, sky: SkyNow?, onCalibrate: () -> Unit, onNote: (String) -> Unit) {
     val c = app.compass
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val f = c.field
-        val off = f != null && Field.disturbed(f)
-        Column(Modifier.weight(1f).card(22.dp).padding(18.dp)) {
-            Caption("Field")
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                DotText(f?.roundToInt()?.toString() ?: "--", size = 30.sp, color = if (off) Red else White)
-                Say(" µT", color = Grey, size = 14.sp)
+    val w = app.where
+    val time = remember { DateFormat.getTimeInstance(DateFormat.SHORT).apply { w.zone?.let { timeZone = it } } }
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            val f = w.fix
+            Tile(
+                Modifier.width(214.dp).press("Location", sink = 0.97f, onLongClick = { if (f != null) app.toggleDms() }) {
+                    when {
+                        !w.allowed -> app.askLocation()
+                        f != null -> { app.copy("Location", Coords.plain(f.lat, f.lon)); onNote("Copied") }
+                    }
+                },
+            ) {
+                Caption("Location")
+                Spacer(Modifier.height(8.dp))
+                when {
+                    !w.allowed -> { Say("Tap to allow", size = 16.sp, weight = 500); Say("For true north, your coordinates and the sun", size = 12.sp, color = Grey) }
+                    f == null -> { Row(verticalAlignment = Alignment.CenterVertically) { LiveDot(size = 6.dp); Spacer(Modifier.width(8.dp)); Say("Finding you", size = 16.sp, weight = 500) }; Say("Outdoors is quickest", size = 12.sp, color = Grey) }
+                    else -> {
+                        val text = if (app.dms) Coords.dms(f.lat, f.lon) else Coords.decimal(f.lat, f.lon)
+                        text.split(", ").forEach { Say(it, size = 15.sp, weight = 500, lines = 1) }
+                        Spacer(Modifier.height(2.dp))
+                        val bits = listOfNotNull(f.accuracy?.let { "± " + Coords.metres(it) }, f.altitude?.let { "${Math.round(it)} m up" })
+                        Say(bits.joinToString(" · ").ifEmpty { "Tap to copy" }, size = 12.sp, color = Grey, lines = 1)
+                    }
+                }
             }
-            Say(if (off) "Metal nearby" else "Normal", size = 13.sp, color = if (off) Red else Grey)
         }
-        Column(Modifier.weight(1f).card(22.dp).press("Calibrate", sink = 0.97f, onClick = onCalibrate).padding(18.dp)) {
-            Caption("Accuracy")
-            Spacer(Modifier.height(6.dp))
-            DotText(Field.describe(c.trust), size = 30.sp, color = if (c.trust == Trust.HIGH) White else Grey)
-            Say("Tap to calibrate", size = 13.sp, color = Grey)
+        if (sky != null) item {
+            Tile(Modifier.width(168.dp)) {
+                Caption("Sun")
+                Spacer(Modifier.height(8.dp))
+                val t = sky.times
+                when {
+                    t.alwaysUp -> Say("Up all day", size = 16.sp, weight = 500)
+                    t.alwaysDown -> Say("Down all day", size = 16.sp, weight = 500)
+                    else -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.RISE, size = 16.dp, color = Grey); Spacer(Modifier.width(6.dp)); DotText(time.format(Date(t.rise!!)), size = 20.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.SET, size = 16.dp, color = Grey); Spacer(Modifier.width(6.dp)); DotText(time.format(Date(t.set!!)), size = 20.sp) }
+                    }
+                }
+                Say(Sky.length(t) + " of daylight", size = 12.sp, color = Grey, lines = 1)
+            }
+        }
+        if (sky != null) item {
+            Tile(Modifier.width(168.dp)) {
+                Caption("Moon")
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    DotText("${Math.round(sky.moon.lit * 100)}", size = 30.sp)
+                    Say(" % lit", color = Grey, size = 14.sp)
+                }
+                Say(Sky.phaseName(sky.moon.phase), size = 12.sp, color = Grey, lines = 1)
+                Say(if (sky.moon.at.up) "Up, " + Angles.three(sky.moon.at.azimuth.toFloat()) + "°" else "Below the horizon", size = 12.sp, color = Faint, lines = 1)
+            }
+        }
+        item {
+            val f = c.field
+            val off = f != null && Field.disturbed(f)
+            Tile(Modifier.width(150.dp)) {
+                Caption("Field")
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    DotText(f?.roundToInt()?.toString() ?: "--", size = 30.sp, color = if (off) Red else White)
+                    Say(" µT", color = Grey, size = 14.sp)
+                }
+                Say(if (off) "Metal nearby" else "Normal", size = 12.sp, color = if (off) Red else Grey)
+            }
+        }
+        item {
+            Tile(Modifier.width(150.dp).press("Calibrate", sink = 0.97f, onClick = onCalibrate)) {
+                Caption("Accuracy")
+                Spacer(Modifier.height(8.dp))
+                DotText(Field.describe(c.trust), size = 26.sp, color = if (c.trust == Trust.HIGH) White else Grey)
+                Say("Tap to calibrate", size = 12.sp, color = Grey)
+            }
         }
     }
 }
+
+@Composable
+private fun Tile(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.height(124.dp).card(22.dp).padding(16.dp), content = content)
+
+class SkyNow(val sun: SkyPoint, val moon: MoonPoint, val times: SunTimes)
 
 /** A dot running round a figure of eight, the gesture that calibrates a compass. */
 @Composable
