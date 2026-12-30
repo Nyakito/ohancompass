@@ -7,6 +7,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- To open the forecast for where you stand in OhanWeather, when it's installed. -->
+    <queries>
+        <package android:name="com.ohansoftwares.ohanweather" />
+    </queries>
+
     <application
         android:label="OhanCompass"
         android:icon="@mipmap/icon"
@@ -24,5 +29,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".CompassTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="Compass"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

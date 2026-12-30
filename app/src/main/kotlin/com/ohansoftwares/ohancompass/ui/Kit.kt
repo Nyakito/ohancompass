@@ -117,7 +117,7 @@ fun DotText(text: String, modifier: Modifier = Modifier, size: TextUnit = 22.sp,
 /** Doto draws "." and "°" as small crosses, which read as "+"; use Space Grotesk's round ones. */
 fun dotted(text: String): AnnotatedString = buildAnnotatedString {
     for (c in text) {
-        if (c == '.' || c == '°') withStyle(SpanStyle(fontFamily = Grotesk, fontWeight = FontWeight(if (c == '.') 700 else 400))) { append(c) } else append(c)
+        if (c == '.' || c == '°' || c == ':') withStyle(SpanStyle(fontFamily = Grotesk, fontWeight = FontWeight(if (c == '°') 400 else 700))) { append(c) } else append(c)
     }
 }
 
@@ -156,6 +156,7 @@ object Icons {
     const val AHEAD10 = "M12.500 6.500 18 12l-5.500 5.500M6 6.500 11.500 12 6 17.500"
     const val RISE = "M4 18h16M7.500 18a4.500 4.500 0 0 1 9 0M12 4v6M9 7l3-3 3 3"
     const val SET = "M4 18h16M7.500 18a4.500 4.500 0 0 1 9 0M12 4v6M9 7l3 3 3-3"
+    const val MINUS = "M5 12h14"
     const val BACKSPACE = "M8.500 5.500H20v13H8.500L3 12zM11.500 9.500l5 5M16.500 9.500l-5 5"
 }
 

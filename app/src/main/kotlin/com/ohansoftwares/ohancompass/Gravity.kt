@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ohansoftwares.ohancompass.core.Clino
 import com.ohansoftwares.ohancompass.core.Spirit
 import com.ohansoftwares.ohancompass.core.Tilt
 
@@ -19,6 +20,10 @@ class Gravity(context: Context, private val onLevel: () -> Unit) : SensorEventLi
 
     var tilt by mutableStateOf<Tilt?>(null)
         private set
+    /** For the clinometer: degrees the phone's top edge points above level. */
+    var pitch by mutableStateOf<Double?>(null)
+        private set
+
     /** The surface you set as level, so a sloping bench reads 0. */
     var zero by mutableStateOf(loadZero())
         private set
@@ -36,6 +41,7 @@ class Gravity(context: Context, private val onLevel: () -> Unit) : SensorEventLi
         for (i in 0..2) g[i] += (e.values[i] - g[i]) * k
         primed = true
         raw = Spirit.of(g[0], g[1], g[2])
+        pitch = Clino.pitch(g[0], g[1], g[2])
         val t = Spirit.of(g[0], g[1], g[2], zero?.takeIf { it.flat == raw!!.flat })
         tilt = t
         if (t.level && !wasLevel) onLevel()

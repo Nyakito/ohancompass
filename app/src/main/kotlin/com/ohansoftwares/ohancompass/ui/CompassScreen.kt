@@ -83,6 +83,8 @@ fun CompassScreen(app: MainActivity) {
     var calibrate by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var goTo by remember { mutableStateOf(false) }
+    var location by remember { mutableStateOf(false) }
     LaunchedEffect(note) { if (note != null) { delay(1400); note = null } }
     // The sun and moon move slowly: work them out twice a minute, for where you are.
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
@@ -102,9 +104,7 @@ fun CompassScreen(app: MainActivity) {
         }
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Choice(Page.entries, app.page, { if (it == Page.COMPASS) "Compass" else "Level" }, Modifier.width(210.dp)) { app.show(it) }
-                Spacer(Modifier.weight(1f))
-                if (app.page == Page.COMPASS) North(app)
+                Choice(Page.entries, app.page, { it.label }, Modifier.weight(1f)) { app.show(it) }
             }
             if (app.page == Page.COMPASS) {
                 Column(Modifier.weight(1f).padding(horizontal = 20.dp)) {
@@ -113,13 +113,22 @@ fun CompassScreen(app: MainActivity) {
                     Dial(app, sky, Modifier.fillMaxWidth().aspectRatio(1f))
                     Spacer(Modifier.weight(0.6f))
                 }
-                Cards(app, sky, onCalibrate = { calibrate = true }, onNote = { note = it })
+                Cards(app, sky, onCalibrate = { calibrate = true }, onNote = { note = it }, onLocation = { location = true })
                 Spacer(Modifier.height(14.dp))
                 val lock = app.lock
-                Pill(if (lock == null) "Lock this bearing" else "Unlock ${Angles.three(lock.bearing)}°", Modifier.fillMaxWidth().padding(horizontal = 20.dp), dark = lock != null) { app.toggleLock() }
+                val t = app.target
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Pill(
+                        when { t != null -> "Stop"; lock == null -> "Lock bearing"; else -> "Unlock ${Angles.three(lock.bearing)}°" },
+                        Modifier.weight(1f), dark = lock != null || t != null,
+                    ) { app.toggleLock() }
+                    Pill(t?.name ?: "Go to", Modifier.weight(1f), dark = t == null) { goTo = true }
+                }
                 Spacer(Modifier.height(16.dp))
-            } else {
+            } else if (app.page == Page.LEVEL) {
                 LevelPage(app, Modifier.weight(1f).padding(horizontal = 20.dp))
+            } else {
+                SlopePage(app, Modifier.weight(1f).padding(horizontal = 20.dp))
             }
         }
         AnimatedVisibility(
@@ -128,6 +137,8 @@ fun CompassScreen(app: MainActivity) {
         ) {
             Box(Modifier.clip(CircleShape).background(Raised).padding(horizontal = 18.dp, vertical = 10.dp)) { Say(note ?: "", size = 14.sp, weight = 500) }
         }
+        GoToPanel(app, goTo, onClose = { goTo = false }, onNote = { note = it })
+        LocationPanel(app, location, onClose = { location = false }, onNote = { note = it })
         Panel(calibrate, onClose = { calibrate = false }, title = "Calibrate") {
             FigureEight(Modifier.fillMaxWidth().height(150.dp))
             Spacer(Modifier.height(12.dp))
@@ -148,7 +159,8 @@ fun CompassScreen(app: MainActivity) {
 @Composable
 private fun Readout(app: MainActivity) {
     val deg by remember { derivedStateOf { Angles.whole(app.heading) } }
-    val lock = app.lock
+    val lock = app.activeLock
+    val target = app.target
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "Heading $deg degrees, ${Angles.pointWord(deg.toFloat())}" }) {
         Row(verticalAlignment = Alignment.Bottom) {
             DotText(deg.toString().padStart(3, '0'), size = 96.sp)
@@ -157,11 +169,21 @@ private fun Readout(app: MainActivity) {
             DotText(Angles.point(deg.toFloat()), size = 48.sp, color = Grey, modifier = Modifier.padding(bottom = 10.dp))
         }
         val advice = lock?.advice(deg.toFloat())
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(24.dp)) {
-            if (advice != null) {
-                LiveDot(); Spacer(Modifier.size(8.dp))
-                Say("Locked ${Angles.three(lock.bearing)}° · $advice", size = 15.sp, weight = 500)
-            } else Say(Angles.pointWord(deg.toFloat()), size = 15.sp, color = Grey)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+            when {
+                target != null && advice != null -> {
+                    LiveDot(); Spacer(Modifier.size(8.dp))
+                    val d = app.distance?.let { " · " + com.ohansoftwares.ohancompass.core.Earth.words(it) } ?: ""
+                    Say("${target.name}$d · $advice", Modifier.weight(1f, fill = false), size = 15.sp, weight = 500, lines = 1)
+                }
+                target != null -> Say("${target.name} · finding you", size = 15.sp, color = Grey)
+                advice != null -> {
+                    LiveDot(); Spacer(Modifier.size(8.dp))
+                    Say("Locked ${Angles.three(lock.bearing)}° · $advice", size = 15.sp, weight = 500)
+                }
+                else -> Say(Angles.pointWord(deg.toFloat()), size = 15.sp, color = Grey)
+            }
+            if (advice == null && target == null) { Spacer(Modifier.weight(1f)); North(app) }
         }
     }
 }
@@ -179,7 +201,8 @@ private fun Dial(app: MainActivity, sky: SkyNow?, modifier: Modifier) {
         val h = app.heading
         // The sky is worked out from true north; on a magnetic dial it shifts by the declination.
         val shift = if (app.usingTrue) 0f else app.where.declination ?: 0f
-        val lock = app.lock
+        val lock = app.activeLock
+        val aiming = app.target != null
         val center = Offset(size.width / 2, size.height / 2)
         val R = size.minDimension / 2 - 6.dp.toPx()
 
@@ -218,8 +241,15 @@ private fun Dial(app: MainActivity, sky: SkyNow?, modifier: Modifier) {
             if (lock != null) {
                 // The locked bearing, as a white marker outside the ring.
                 val p = polar(center, R + 1.dp.toPx(), lock.bearing)
-                drawCircle(Black, 7.dp.toPx(), p)
-                drawCircle(White, 5.dp.toPx(), p)
+                if (aiming) {
+                    // A place: a ringed marker, bigger than a plain locked bearing.
+                    drawCircle(Black, 11.dp.toPx(), p)
+                    drawCircle(White, 9.dp.toPx(), p, style = Stroke(2.5.dp.toPx()))
+                    drawCircle(White, 3.5.dp.toPx(), p)
+                } else {
+                    drawCircle(Black, 7.dp.toPx(), p)
+                    drawCircle(White, 5.dp.toPx(), p)
+                }
             }
             // Inner ring of 72 faint dots.
             for (i in 0 until 72) drawCircle(Line, 1.1.dp.toPx(), polar(center, R * 0.56f, i * 5f))
@@ -288,7 +318,7 @@ private fun North(app: MainActivity) {
 
 /** A strip of small cards you can swipe: place, sun, moon, field and accuracy. */
 @Composable
-private fun Cards(app: MainActivity, sky: SkyNow?, onCalibrate: () -> Unit, onNote: (String) -> Unit) {
+private fun Cards(app: MainActivity, sky: SkyNow?, onCalibrate: () -> Unit, onNote: (String) -> Unit, onLocation: () -> Unit) {
     val c = app.compass
     val w = app.where
     val time = remember { DateFormat.getTimeInstance(DateFormat.SHORT).apply { w.zone?.let { timeZone = it } } }
@@ -299,7 +329,7 @@ private fun Cards(app: MainActivity, sky: SkyNow?, onCalibrate: () -> Unit, onNo
                 Modifier.width(214.dp).press("Location", sink = 0.97f, onLongClick = { if (f != null) app.toggleDms() }) {
                     when {
                         !w.allowed -> app.askLocation()
-                        f != null -> { app.copy("Location", Coords.plain(f.lat, f.lon)); onNote("Copied") }
+                        f != null -> onLocation()
                     }
                 },
             ) {
@@ -313,7 +343,7 @@ private fun Cards(app: MainActivity, sky: SkyNow?, onCalibrate: () -> Unit, onNo
                         text.split(", ").forEach { Say(it, size = 15.sp, weight = 500, lines = 1) }
                         Spacer(Modifier.height(2.dp))
                         val bits = listOfNotNull(f.accuracy?.let { "± " + Coords.metres(it) }, f.altitude?.let { "${Math.round(it)} m up" })
-                        Say(bits.joinToString(" · ").ifEmpty { "Tap to copy" }, size = 12.sp, color = Grey, lines = 1)
+                        Say(bits.joinToString(" · ").ifEmpty { "Tap to copy or share" }, size = 12.sp, color = Grey, lines = 1)
                     }
                 }
             }
